@@ -99,7 +99,7 @@ export default function OperatorScreen() {
           <Text style={[styles.title, { color }]}>SEU VÍDEO ESTÁ PRONTO</Text>
 
           <View style={styles.qrBox}>
-            <QRCode value={buildGuestUrl(state.video_url)} size={220} />
+            <QRCode value={buildGuestUrl(state.video_url, 'qr')} size={220} />
           </View>
 
           <Text style={styles.subtitle}>Escaneie para baixar</Text>

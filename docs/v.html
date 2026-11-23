@@ -33,8 +33,8 @@
       <h2 id="h"></h2>
       <p id="p"></p>
       <div class="stores">
-        <a class="btn" href="https://apps.apple.com/app/id6762010914">App Store</a>
-        <a class="btn" href="https://play.google.com/store/apps/details?id=com.ironman.spinshot.app">Google Play</a>
+        <a class="btn" data-k="store_ios" href="https://apps.apple.com/app/id6762010914">App Store</a>
+        <a class="btn" data-k="store_android" href="https://play.google.com/store/apps/details?id=com.ironman.spinshot.app">Google Play</a>
       </div>
     </div>
   </div>
@@ -54,6 +54,25 @@
       var lang = ((navigator.language || 'en').slice(0, 2)).toLowerCase();
       var t = T[lang] || T.en;
       document.documentElement.lang = T[lang] ? lang : 'en';
+
+
+      // Anonymous, aggregate-only tracking (no ids, IPs or video URLs).
+      var SB = 'https://nlpzdxxbifpjwpywwiof.supabase.co/rest/v1/guest_page_views';
+      var KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5scHpkeHhiaWZwandweXd3aW9mIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY5ODU2MTYsImV4cCI6MjA5MjU2MTYxNn0.ww4LwW8V2-n8ZCeUDEAOLP5nELvCpMCjpLBNMIH9rNg'; // public anon key — insert-only via RLS
+      var srcParam = new URLSearchParams(location.search).get('src');
+      var src = (srcParam === 'qr' || srcParam === 'share') ? srcParam : 'unknown';
+      function track(kind) {
+        try {
+          fetch(SB, { method: 'POST', keepalive: true,
+            headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+            body: JSON.stringify({ kind: kind, src: src, lang: document.documentElement.lang })
+          }).catch(function () {});
+        } catch (e) {}
+      }
+      track('view');
+      Array.prototype.forEach.call(document.querySelectorAll('a[data-k]'), function (a) {
+        a.addEventListener('click', function () { track(a.getAttribute('data-k')); });
+      });
 
       var v = document.getElementById('v'), dl = document.getElementById('dl'),
           err = document.getElementById('err'), snd = document.getElementById('sound');

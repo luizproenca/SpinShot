@@ -7,7 +7,12 @@
 
 const GUEST_PAGE = 'https://luizproenca.github.io/SpinShot/v.html';
 
-export function buildGuestUrl(videoUrl: string | undefined | null): string {
+// src tells the page how the guest arrived ('qr' = scanned, 'share' = a link
+// someone sent), so the visit tracker can compare the two channels.
+export function buildGuestUrl(
+  videoUrl: string | undefined | null,
+  src: 'qr' | 'share' = 'share',
+): string {
   if (!videoUrl || !/^https:\/\//i.test(videoUrl)) return videoUrl ?? '';
-  return `${GUEST_PAGE}?u=${encodeURIComponent(videoUrl)}`;
+  return `${GUEST_PAGE}?u=${encodeURIComponent(videoUrl)}&src=${src}`;
 }

@@ -47,7 +47,8 @@ export default function ShareScreen() {
 
   const QR_SIZE = Math.min(dimensions.width - 80, 280);
 
-  const url = buildGuestUrl(shareUrl) || 'https://luizproenca.github.io/SpinShot/v.html';
+  const qrUrl = buildGuestUrl(shareUrl, 'qr') || 'https://luizproenca.github.io/SpinShot/v.html';
+  const url = buildGuestUrl(shareUrl, 'share') || 'https://luizproenca.github.io/SpinShot/v.html';
   const accent = eventColor || Colors.Primary;
   const isKiosk = kioskMode === '1';
 
@@ -227,7 +228,7 @@ export default function ShareScreen() {
 
             <View style={styles.qrWhiteBg}>
               <QRCode
-                value={url}
+                value={qrUrl}
                 size={QR_SIZE}
                 color="#1A1740"
                 backgroundColor="#FFFFFF"
