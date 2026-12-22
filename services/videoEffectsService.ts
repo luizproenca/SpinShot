@@ -54,9 +54,9 @@ export const ALL_PRESETS: VideoPreset[] = ['boomerang', 'cinematic', 'hype'];
 export function getEffectDurationMultiplier(preset: VideoPreset): number {
   switch (preset) {
     case 'cinematic':
-      return 2.3;
+      return 3;
     case 'hype':
-      return 1;
+      return 1.6;
     case 'boomerang':
     default:
       return 2;

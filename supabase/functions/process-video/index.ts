@@ -1,6 +1,12 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
 import { buildBoomerangEffect, PLAIN_BOOMERANG } from './boomerang.ts';
+import {
+  buildCinematicEffect,
+  buildHypeEffect,
+  CINEMATIC_MULTIPLIER,
+  HYPE_MULTIPLIER,
+} from './speedEffects.ts';
 
 const CLOUD_NAME = Deno.env.get('CLOUDINARY_CLOUD_NAME') ?? '';
 const API_KEY = Deno.env.get('CLOUDINARY_API_KEY') ?? '';
@@ -46,74 +52,26 @@ function buildFrameOverlay(framePublicId: string): string {
 function getEffectDurationMultiplier(effect: VideoEffect): number {
   switch (effect) {
     case 'cinematic':
-      return 2.3;
+      return CINEMATIC_MULTIPLIER;
     case 'hype':
-      // Hype plays up to 60% of the recording, speeding up at the end, and
-      // then mirrors it, so the output lasts about as long as the recording.
-      return 1;
+      return HYPE_MULTIPLIER;
     case 'boomerang':
     default:
       return 2;
   }
 }
 
-// Each slice is cut with fl_splice and placed with fl_layer_apply. The form
-// without fl_layer_apply rendered at the wrong length on Cloudinary.
-function spliceSlice(layerRef: string, range: string, effects: string): string {
-  return `fl_splice,l_video:${layerRef}/${range}/${effects}/fl_layer_apply`;
-}
-
-function buildCinematicEffect(publicId: string, duration: number): string {
-  const layerRef = publicId.replace(/\//g, ':');
-  const total = Math.max(2, duration);
-
-  const slowSource = total * 0.15;
-  const easeZone = slowSource * 0.3;
-  const normalEnd = total - slowSource;
-
-  const s1 = Number(normalEnd.toFixed(2));
-  const s2 = Number((normalEnd + easeZone).toFixed(2));
-  const s3 = Number((normalEnd + slowSource - easeZone).toFixed(2));
-  const s4 = Number((normalEnd + slowSource).toFixed(2));
-
-  return [
-    `so_0,eo_${s1}`,
-    spliceSlice(layerRef, `so_${s1},eo_${s2}`, 'e_accelerate:-20'),
-    spliceSlice(layerRef, `so_${s2},eo_${s3}`, 'e_accelerate:-50'),
-    spliceSlice(layerRef, `so_${s3},eo_${s4}`, 'e_accelerate:-20'),
-    spliceSlice(layerRef, `so_${s1},eo_${s4}`, 'e_reverse/e_accelerate:-50'),
-    spliceSlice(layerRef, `so_0,eo_${s1}`, 'e_reverse'),
-  ].join('/');
-}
-
-function buildHypeEffect(publicId: string, duration: number): string {
-  const layerRef = publicId.replace(/\//g, ':');
-  const total = Math.max(2, duration);
-
-  const mid = total * 0.5;
-  const spike = total * 0.1;
-
-  const s1 = Number((mid - spike).toFixed(2));
-  const s2 = Number((mid + spike).toFixed(2));
-
-  return [
-    `so_0,eo_${s1}`,
-    spliceSlice(layerRef, `so_${s1},eo_${s2}`, 'e_accelerate:80'),
-    spliceSlice(layerRef, `so_${s1},eo_${s2}`, 'e_reverse/e_accelerate:80'),
-    spliceSlice(layerRef, `so_0,eo_${s1}`, 'e_reverse'),
-  ].join('/');
-}
-
 function buildVideoTransformation(
   effect: VideoEffect,
   videoPublicId: string,
   duration: number,
+  targetSeconds: number,
 ): string {
   switch (effect) {
     case 'cinematic':
-      return buildCinematicEffect(videoPublicId, duration);
+      return buildCinematicEffect(videoPublicId, duration, targetSeconds);
     case 'hype':
-      return buildHypeEffect(videoPublicId, duration);
+      return buildHypeEffect(videoPublicId, duration, targetSeconds);
     case 'boomerang':
     default:
       return buildBoomerangEffect(videoPublicId, duration);
@@ -335,10 +293,16 @@ Deno.serve(async (req: Request) => {
     console.log('Upload OK:', uploadedPublicId, '| effect:', resolvedEffect);
 
     // 2) Build effect-only video
+    const targetSeconds =
+      typeof finalDuration === 'number' && finalDuration > 0
+        ? finalDuration
+        : uploadedDuration * getEffectDurationMultiplier(resolvedEffect);
+
     const videoTransformation = buildVideoTransformation(
       resolvedEffect,
       uploadedPublicId,
       uploadedDuration,
+      targetSeconds,
     );
 
     
