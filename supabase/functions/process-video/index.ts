@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
+import { buildBoomerangEffect, PLAIN_BOOMERANG } from './boomerang.ts';
 
 const CLOUD_NAME = Deno.env.get('CLOUDINARY_CLOUD_NAME') ?? '';
 const API_KEY = Deno.env.get('CLOUDINARY_API_KEY') ?? '';
@@ -52,10 +53,6 @@ function getEffectDurationMultiplier(effect: VideoEffect): number {
     default:
       return 2;
   }
-}
-
-function buildBoomerangEffect(): string {
-  return 'e_boomerang';
 }
 
 function buildCinematicEffect(publicId: string, duration: number): string {
@@ -111,7 +108,7 @@ function buildVideoTransformation(
       return buildHypeEffect(videoPublicId, duration);
     case 'boomerang':
     default:
-      return buildBoomerangEffect();
+      return buildBoomerangEffect(videoPublicId, duration);
   }
 }
 
@@ -337,20 +334,37 @@ Deno.serve(async (req: Request) => {
     );
 
     
-    const effectUrl =
+    const buildEffectUrl = (transformation: string) =>
       `https://res.cloudinary.com/${CLOUD_NAME}/video/upload/` +
       `ac_none/` +
-      `${videoTransformation}` +
+      `${transformation}` +
       `/${videoQuality}/f_mp4/${uploadedPublicId}.mp4`;
+
+    const effectUrl = buildEffectUrl(videoTransformation);
 
     console.log('Effect URL:', effectUrl);
 
     // 3) Materialize effect video
-    const derivedUpload = await uploadRemoteVideoToCloudinary(
-      effectUrl,
-      folder,
-      `${publicId}_fx`,
-    );
+    let derivedUpload;
+    try {
+      derivedUpload = await uploadRemoteVideoToCloudinary(
+        effectUrl,
+        folder,
+        `${publicId}_fx`,
+      );
+    } catch (effectErr) {
+      // A guest is waiting for this video: if Cloudinary can't render the soft
+      // turnaround, deliver the plain boomerang instead of an error.
+      if (resolvedEffect !== 'boomerang' || videoTransformation === PLAIN_BOOMERANG) {
+        throw effectErr;
+      }
+      console.warn('Soft boomerang failed, using the plain one:', effectErr);
+      derivedUpload = await uploadRemoteVideoToCloudinary(
+        buildEffectUrl(PLAIN_BOOMERANG),
+        folder,
+        `${publicId}_fx`,
+      );
+    }
 
     const effectPublicId = derivedUpload.public_id as string;
 
