@@ -56,7 +56,7 @@ export function getEffectDurationMultiplier(preset: VideoPreset): number {
     case 'cinematic':
       return 2.3;
     case 'hype':
-      return 1.6;
+      return 1;
     case 'boomerang':
     default:
       return 2;

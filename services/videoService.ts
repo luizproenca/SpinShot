@@ -243,6 +243,7 @@ async function processVideoWithEffects(
     body: {
       videoUrl: storageUrl,
       userId,
+      effect: preset,
       isPro,
       eventId: eventId || undefined,
       musicCloudinaryId: musicCloudinaryId || undefined,
