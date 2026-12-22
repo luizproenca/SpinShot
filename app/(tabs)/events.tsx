@@ -20,6 +20,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
 import { Event } from '../../services/types';
 import { getEventUnlockStatus, toLocalDateString } from '../../services/eventService';
+import { logFunnelEvent } from '../../services/funnelAnalyticsService';
 import { MUSIC_AUTO_ID, MUSIC_NONE_ID } from '../../constants/music';
 
 function EventListCard({
@@ -28,6 +29,7 @@ function EventListCard({
   onActivate,
   onDelete,
   onEdit,
+  onNextEvent,
   onRefreshCount,
   activeLabel,
   videosLabel,
@@ -38,6 +40,7 @@ function EventListCard({
   onActivate: (e: Event) => void;
   onDelete: (e: Event) => void;
   onEdit: (e: Event) => void;
+  onNextEvent: (e: Event) => void;
   onRefreshCount: (id: string) => void;
   activeLabel: string;
   videosLabel: string;
@@ -207,6 +210,17 @@ function EventListCard({
               style={styles.cardActionBtn}
               onPress={(e) => {
                 e.stopPropagation();
+                onNextEvent(event);
+              }}
+              hitSlop={8}
+            >
+              <MaterialIcons name="add-circle-outline" size={18} color={Colors.TextSubtle} />
+            </Pressable>
+
+            <Pressable
+              style={styles.cardActionBtn}
+              onPress={(e) => {
+                e.stopPropagation();
                 onDelete(event);
               }}
               hitSlop={8}
@@ -243,6 +257,20 @@ export default function EventsScreen() {
   const [newFrameId, setNewFrameId] = useState<string | null>(null);
   const [newFrameCloudinaryId, setNewFrameCloudinaryId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+
+  // "Próximo evento": open the create sheet prefilled from a past event.
+  // Date stays empty on purpose: the host picks the new date.
+  const handleNextEvent = (ev: Event) => {
+    setNewName(ev.name);
+    setNewColor(ev.color);
+    setNewMusic(ev.music || MUSIC_AUTO_ID);
+    setNewEventDate(null);
+    setLogoLocalUri(null);
+    setNewFrameId(null);
+    setNewFrameCloudinaryId(null);
+    logFunnelEvent(ev.userId, 'next_event_started');
+    setShowCreateSheet(true);
+  };
 
   // Edit state
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
@@ -568,6 +596,7 @@ export default function EventsScreen() {
                 onActivate={handleActivate}
                 onDelete={handleDelete}
                 onEdit={handleOpenEdit}
+                onNextEvent={handleNextEvent}
                 onRefreshCount={refreshVideoCount}
                 activeLabel={t.analytics.active}
                 videosLabel={t.events.videos}

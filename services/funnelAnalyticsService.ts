@@ -15,7 +15,8 @@ export type FunnelEventType =
   | 'app_open'
   | 'event_created'
   | 'video_recorded'
-  | 'video_shared';
+  | 'video_shared'
+  | 'next_event_started';
 
 export function logFunnelEvent(
   userId: string | undefined,
