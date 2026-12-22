@@ -7,9 +7,7 @@
  * way back speeds up along the same curve.
  */
 
-export type RampStep = { share: number; rates: number[] };
-
-export const OUTPUT_FPS = 30;
+const OUTPUT_FPS = 30;
 
 // Cutting on a constant frame rate keeps the cuts on frame boundaries even when
 // the phone recorded with a variable rate. It has to differ from OUTPUT_FPS:
@@ -19,14 +17,14 @@ const CUTTING_FPS = 60;
 // Final stretch of the forward pass, in playback order. `share` is the slice's
 // part of the ramp; each `rates` entry becomes one e_accelerate. Cloudinary
 // clamps e_accelerate at -50 (half speed), so slower slices chain two of them.
-const RAMP_STEPS: RampStep[] = [
+const RAMP_STEPS: { share: number; rates: number[] }[] = [
   { share: 0.35, rates: [-25] }, //        0.75x
   { share: 0.3, rates: [-50] }, //         0.5x
   { share: 0.2, rates: [-50, -25] }, //    0.375x
   { share: 0.15, rates: [-50, -50] }, //   0.25x
 ];
 
-// Measured on Cloudinary: joining these slices pads the forward pass by this much.
+// Measured on Cloudinary: joining the slices pads the forward pass by this much.
 const JOIN_PADDING_FRAMES = 7;
 
 const MAX_RAMP_SECONDS = 1.2;
@@ -44,23 +42,16 @@ function cutAt(frame: number): string {
   return String(Math.max(0, Number((frame / OUTPUT_FPS - 0.003).toFixed(3))));
 }
 
-// Plays the clip forward, changing speed over its last `rampSeconds`, then
-// mirrors the whole thing for the way back.
-export function buildMirroredEffect(
-  publicId: string,
-  duration: number,
-  targetFrames: number,
-  steps: RampStep[],
-  rampSeconds: number,
-  joinPaddingFrames = 0,
-): string {
+export function buildBoomerangEffect(publicId: string, duration: number): string {
+  if (!Number.isFinite(duration) || duration < 1) return PLAIN_BOOMERANG;
+
   const layerRef = publicId.replace(/\//g, ':');
   const totalFrames = Math.floor(duration * OUTPUT_FPS);
-  const rampFrames = Math.round(rampSeconds * OUTPUT_FPS);
+  const rampFrames = Math.round(Math.min(MAX_RAMP_SECONDS, duration * MAX_RAMP_SHARE) * OUTPUT_FPS);
 
   let start = totalFrames - rampFrames;
   let shareSoFar = 0;
-  const slices = steps.map(({ share, rates }) => {
+  const slices = RAMP_STEPS.map(({ share, rates }) => {
     shareSoFar += share;
     const end = totalFrames - rampFrames + Math.round(rampFrames * shareSoFar);
     const slice = { start, end, rates };
@@ -68,20 +59,15 @@ export function buildMirroredEffect(
     return slice;
   });
 
-  // Skip what doesn't fit at the start, so the result lasts `targetFrames`,
-  // which the music is cut to. (A clip that is already short enough isn't cut.)
-  const rampedFrames = slices.reduce(
-    (sum, s) => sum + (s.end - s.start) * (1 / speedOf(s.rates) - 1),
-    joinPaddingFrames,
-  );
-  const skippedFrames = Math.min(
-    Math.max(0, Math.round(rampedFrames + (totalFrames - targetFrames / 2))),
-    totalFrames - rampFrames - 1,
+  // Slowing down makes the clip longer. Skip the same amount at the start so
+  // the result still lasts 2x the recording, which the music is cut to.
+  const addedFrames = Math.round(
+    slices.reduce((sum, s) => sum + (s.end - s.start) * (1 / speedOf(s.rates) - 1), JOIN_PADDING_FRAMES),
   );
 
   const parts = [
     `fps_${CUTTING_FPS}`,
-    `so_${cutAt(skippedFrames)},eo_${cutAt(totalFrames - rampFrames)}`,
+    `so_${cutAt(addedFrames)},eo_${cutAt(totalFrames - rampFrames)}`,
   ];
 
   for (const { start, end, rates } of slices) {
@@ -98,19 +84,4 @@ export function buildMirroredEffect(
   // without reversing their timing: without a constant frame rate here, the way
   // back starts at full speed and the slow part lands at the end of the video.
   return [...parts, `fps_${OUTPUT_FPS}`, PLAIN_BOOMERANG].join('/');
-}
-
-export function buildBoomerangEffect(publicId: string, duration: number): string {
-  if (!Number.isFinite(duration) || duration < 1) return PLAIN_BOOMERANG;
-
-  const targetFrames = 2 * Math.floor(duration * OUTPUT_FPS);
-  const rampSeconds = Math.min(MAX_RAMP_SECONDS, duration * MAX_RAMP_SHARE);
-  return buildMirroredEffect(
-    publicId,
-    duration,
-    targetFrames,
-    RAMP_STEPS,
-    rampSeconds,
-    JOIN_PADDING_FRAMES,
-  );
 }
