@@ -17,7 +17,8 @@ import { usePlan } from '../hooks/usePlan';
 import { useLanguage } from '../hooks/useLanguage';
 import { logFunnelEvent } from '../services/funnelAnalyticsService';
 import { useAuth } from '../hooks/useAuth';
-import { buildGuestUrl } from '../services/guestLinkService';
+import { buildGuestUrl, hasWatermark } from '../services/guestLinkService';
+import { recordDeliveryAndMaybeAskReview } from '../services/reviewPromptService';
 
 const AUTO_RETURN_DELAY = 12;
 
@@ -96,6 +97,12 @@ export default function ShareScreen() {
       return () => clearInterval(interval);
     }
   }, []);
+
+  // Kiosk mode is in guests' hands, so only the operator's own flow counts.
+  useEffect(() => {
+    if (isKiosk || !shareUrl) return;
+    return () => { void recordDeliveryAndMaybeAskReview(); };
+  }, [isKiosk, shareUrl]);
 
   const haptic = useCallback(async () => {
     if (Platform.OS !== 'web') {
@@ -290,8 +297,8 @@ export default function ShareScreen() {
           </Pressable>
         </View>
 
-        {/* ─── Upsell strip (free users only) ─── */}
-        {!isPro && !isKiosk && (
+        {/* ─── Upsell strip (only when this video carries the watermark) ─── */}
+        {!isPro && !isKiosk && hasWatermark(shareUrl) && (
           <Pressable
             onPress={() => showPaywall('watermark')}
             style={({ pressed }) => [styles.upsellStrip, { opacity: pressed ? 0.85 : 1 }]}

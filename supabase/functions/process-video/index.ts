@@ -228,7 +228,7 @@ Deno.serve(async (req: Request) => {
     // the HD/no-watermark render for free by just sending isPro: true).
     const { data: profile } = await supabaseAdmin
       .from('user_profiles')
-      .select('subscription_plan, subscription_status, subscription_expires_at, trusted_purchaser_at')
+      .select('subscription_plan, subscription_status, subscription_expires_at, trusted_purchaser_at, refund_count')
       .eq('id', user.id)
       .single();
 
@@ -284,16 +284,18 @@ Deno.serve(async (req: Request) => {
 
     const isPro = hasRealSubscription || eventUnlockSource !== null;
 
-    // Anti-refund hold: any access backed by a real charge (one-off pass
-    // OR subscription) gets a watermarked/clean split until
-    // reconcile-clean-video confirms, after the hold window, that no
-    // refund landed — see 20260805160000_clean_reveal_confirmation.sql.
-    // The free first event never had a payment tied to it, so it's
-    // exempt. A previously-trusted account (one full cycle already
-    // survived unrefunded) skips the hold entirely going forward.
+    // Anti-refund hold: only for accounts that already had a purchase
+    // refunded. Guests download at the party, so holding the clean video
+    // from every new buyer watermarked the very event they paid for.
+    // For held accounts, paid access (one-off pass OR subscription) gets a
+    // watermarked/clean split until reconcile-clean-video confirms, after
+    // the hold window, that no refund landed — see
+    // 20260805160000_clean_reveal_confirmation.sql. Surviving one full
+    // cycle unrefunded makes the account trusted, which skips the hold.
     const trustedPurchaser = !!profile?.trusted_purchaser_at;
     const paidAccess = eventUnlockSource === 'purchase' || hasRealSubscription;
-    const needsWatermarkSplit = paidAccess && !trustedPurchaser;
+    const hasRefundHistory = (profile?.refund_count ?? 0) > 0;
+    const needsWatermarkSplit = paidAccess && hasRefundHistory && !trustedPurchaser;
     const holdReason: 'purchase' | 'subscription' | null = !needsWatermarkSplit
       ? null
       : eventUnlockSource === 'purchase' ? 'purchase' : 'subscription';
@@ -409,8 +411,8 @@ Deno.serve(async (req: Request) => {
       `${watermark}` +
       `/${videoQuality}/f_mp4/${effectPublicId}.mp4`;
 
-    // Anti-refund: for events unlocked via a paid one-off pass, also build
-    // a watermarked variant from the same materialized asset (no extra
+    // Anti-refund (accounts with a past refund, see needsWatermarkSplit):
+    // also build a watermarked variant from the same materialized asset (no extra
     // Cloudinary render — it's just a different transformation string) so
     // the client can show/deliver that one immediately and hold back the
     // clean `processedUrl` until `cleanAvailableAt` has passed.
