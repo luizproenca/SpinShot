@@ -41,6 +41,7 @@ export interface PlanContextType {
   // RC packages (real prices from store)
   rcPackages: RC.RCPackage[];
   rcPackagesLoading: boolean;
+  monthlyPriceLabel: string | null;
 
   // Legacy compat
   plan: PlanId;
@@ -176,6 +177,15 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   const [subscriptionLoading, setSubscriptionLoading] = useState(false);
   const [rcPackages, setRcPackages] = useState<RC.RCPackage[]>([]);
   const [rcPackagesLoading, setRcPackagesLoading] = useState(false);
+  // Monthly Pro price in the user's own store currency, for upsell copy.
+  // Null until the offerings load, so callers can fall back to a no-price line.
+  const monthlyPriceLabel = (() => {
+    const m = RC_PRODUCT_MAP.spinshot_pro_monthly;
+    const pkg = rcPackages.find(
+      p => p.productIdentifier === m.productIdentifier || m.identifiers.includes(p.identifier),
+    );
+    return pkg?.priceString || null;
+  })();
 
   const refreshTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const rcListenerUnsubRef = useRef<(() => void) | null>(null);
@@ -656,6 +666,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
 
         rcPackages,
         rcPackagesLoading,
+        monthlyPriceLabel,
 
         plan: isPro ? 'pro' : 'free',
         isPremium: isPro,

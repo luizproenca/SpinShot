@@ -346,7 +346,7 @@ export default function VideosScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { showAlert } = useAlert();
-  const { isPro, showPaywall } = usePlan();
+  const { isPro, showPaywall, monthlyPriceLabel } = usePlan();
   const { t } = useLanguage();
 
   const [search, setSearch] = useState('');
@@ -490,7 +490,11 @@ export default function VideosScreen() {
               <MaterialIcons name="hide-source" size={18} color={Colors.Primary} />
               <View>
                 <Text style={styles.upsellBannerTitle}>{t.videos.upsellTitle}</Text>
-                <Text style={styles.upsellBannerSub}>{t.videos.upsellSub}</Text>
+                <Text style={styles.upsellBannerSub}>
+                  {monthlyPriceLabel
+                    ? t.videos.upsellFrom.replace('{price}', monthlyPriceLabel)
+                    : t.videos.upsellSub}
+                </Text>
               </View>
             </View>
             <View style={styles.upsellBannerBtn}>
