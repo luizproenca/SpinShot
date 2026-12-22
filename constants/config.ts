@@ -35,7 +35,7 @@ export const LANGUAGES = [
 export const PLANS = {
   free: {
     name: 'Free',
-    features: ['Marca d\'água', 'Limite de 10 vídeos/mês', 'Efeitos básicos'],
+    features: ['Marca d\'água', '1 evento ativo', 'Efeitos básicos'],
   },
   pro: {
     name: 'Pro',
