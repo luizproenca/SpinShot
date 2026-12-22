@@ -105,6 +105,18 @@ const translations = {
     },
 
     // ── Recording ──
+    operator: {
+      getReady: 'PREPARE-SE',
+      recording: 'GRAVANDO',
+      secondsLeft: 'segundos restantes',
+      finished: 'FINALIZADO',
+      processing: 'Processando vídeo...',
+      readyTitle: 'SEU VÍDEO ESTÁ PRONTO',
+      scan: 'Escaneie para baixar',
+      idleTitle: 'PRONTO',
+      idleSub: 'Aguardando gravação',
+    },
+
     recording: {
       getReady: 'Prepare-se para gravar',
       recording: 'Gravando',
@@ -636,6 +648,18 @@ const translations = {
       finalSuffix: 'final',
       autoSuffix: 'Auto',
     },
+    operator: {
+      getReady: 'GET READY',
+      recording: 'RECORDING',
+      secondsLeft: 'seconds left',
+      finished: 'DONE',
+      processing: 'Processing video...',
+      readyTitle: 'YOUR VIDEO IS READY',
+      scan: 'Scan to download',
+      idleTitle: 'READY',
+      idleSub: 'Waiting for recording',
+    },
+
     recording: {
       getReady: 'Get ready to record',
       recording: 'Recording',
@@ -1126,6 +1150,18 @@ const translations = {
       finalSuffix: 'final',
       autoSuffix: 'Auto',
     },
+    operator: {
+      getReady: 'PREPÁRATE',
+      recording: 'GRABANDO',
+      secondsLeft: 'segundos restantes',
+      finished: 'FINALIZADO',
+      processing: 'Procesando video...',
+      readyTitle: 'TU VIDEO ESTÁ LISTO',
+      scan: 'Escanea para descargar',
+      idleTitle: 'LISTO',
+      idleSub: 'Esperando la grabación',
+    },
+
     recording: {
       getReady: 'Prepárate para grabar',
       recording: 'Grabando',

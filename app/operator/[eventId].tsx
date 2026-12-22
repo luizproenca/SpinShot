@@ -7,6 +7,7 @@ import { getSupabaseClient } from '@/template';
 import QRCode from 'react-native-qrcode-svg';
 import { MaterialIcons } from '@expo/vector-icons';
 import { buildGuestUrl } from '../../services/guestLinkService';
+import { useLanguage } from '../../hooks/useLanguage';
 
 type RecordingStatus =
   | 'idle'
@@ -24,12 +25,28 @@ type RecordingState = {
   countdown: number;
   remaining_seconds: number;
   video_url?: string;
+  updated_at?: string;
 };
+
+// A countdown/recording/processing row left behind by an interrupted session
+// must not be shown as live when the monitor opens later.
+const STALE_AFTER_MS: Partial<Record<RecordingStatus, number>> = {
+  countdown: 2 * 60 * 1000,
+  recording: 2 * 60 * 1000,
+  finished: 10 * 60 * 1000,
+};
+
+function isStale(row: RecordingState): boolean {
+  const maxAge = STALE_AFTER_MS[row.status];
+  if (!maxAge || !row.updated_at) return false;
+  return Date.now() - new Date(row.updated_at).getTime() > maxAge;
+}
 
 export default function OperatorScreen() {
   const { eventId } = useLocalSearchParams<{ eventId: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { t } = useLanguage();
 
   const [state, setState] = useState<RecordingState | null>(null);
 
@@ -56,7 +73,21 @@ export default function OperatorScreen() {
       )
       .subscribe();
 
+    // Realtime only delivers later changes, so read the current row once.
+    let cancelled = false;
+    supabase
+      .from('recording_state')
+      .select('*')
+      .eq('event_id', String(eventId))
+      .maybeSingle()
+      .then(({ data }: { data: RecordingState | null }) => {
+        if (cancelled || !data || isStale(data)) return;
+        // Keep a realtime update that arrived while this was loading.
+        setState(prev => prev ?? data);
+      });
+
     return () => {
+      cancelled = true;
       supabase.removeChannel(channel);
     };
   }, [eventId]);
@@ -68,7 +99,7 @@ export default function OperatorScreen() {
     if (status === 'countdown') {
       return (
         <>
-          <Text style={[styles.title, { color }]}>PREPARE-SE</Text>
+          <Text style={[styles.title, { color }]}>{t.operator.getReady}</Text>
           <Text style={styles.value}>{state?.countdown}</Text>
         </>
       );
@@ -77,9 +108,9 @@ export default function OperatorScreen() {
     if (status === 'recording') {
       return (
         <>
-          <Text style={[styles.title, { color }]}>GRAVANDO</Text>
+          <Text style={[styles.title, { color }]}>{t.operator.recording}</Text>
           <Text style={styles.value}>{state?.remaining_seconds}</Text>
-          <Text style={styles.subtitle}>segundos restantes</Text>
+          <Text style={styles.subtitle}>{t.operator.secondsLeft}</Text>
         </>
       );
     }
@@ -87,8 +118,8 @@ export default function OperatorScreen() {
     if (status === 'finished') {
       return (
         <>
-          <Text style={[styles.title, { color }]}>FINALIZADO</Text>
-          <Text style={styles.subtitle}>Processando vídeo...</Text>
+          <Text style={[styles.title, { color }]}>{t.operator.finished}</Text>
+          <Text style={styles.subtitle}>{t.operator.processing}</Text>
         </>
       );
     }
@@ -96,21 +127,21 @@ export default function OperatorScreen() {
     if (status === 'ready' && state?.video_url) {
       return (
         <>
-          <Text style={[styles.title, { color }]}>SEU VÍDEO ESTÁ PRONTO</Text>
+          <Text style={[styles.title, { color }]}>{t.operator.readyTitle}</Text>
 
           <View style={styles.qrBox}>
             <QRCode value={buildGuestUrl(state.video_url, 'qr')} size={220} />
           </View>
 
-          <Text style={styles.subtitle}>Escaneie para baixar</Text>
+          <Text style={styles.subtitle}>{t.operator.scan}</Text>
         </>
       );
     }
 
     return (
       <>
-        <Text style={[styles.title, { color }]}>PRONTO</Text>
-        <Text style={styles.subtitle}>Aguardando gravação</Text>
+        <Text style={[styles.title, { color }]}>{t.operator.idleTitle}</Text>
+        <Text style={styles.subtitle}>{t.operator.idleSub}</Text>
       </>
     );
   };
