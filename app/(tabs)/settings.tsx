@@ -513,7 +513,7 @@ export default function SettingsScreen() {
             <View style={styles.menuRow}>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.menuText, { color: Colors.TextPrimary }]}>{t.settings.postEventReminder}</Text>
-                <Text style={{ color: Colors.TextMuted, fontSize: 10 }}>{t.settings.postEventReminderSub}</Text>
+                <Text style={{ color: Colors.TextSubtle, fontSize: 11 }}>{t.settings.postEventReminderSub}</Text>
               </View>
               <Switch
                 value={postEventOn}
