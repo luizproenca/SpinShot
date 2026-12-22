@@ -48,11 +48,19 @@ function getEffectDurationMultiplier(effect: VideoEffect): number {
     case 'cinematic':
       return 2.3;
     case 'hype':
-      return 1.6;
+      // Hype plays up to 60% of the recording, speeding up at the end, and
+      // then mirrors it, so the output lasts about as long as the recording.
+      return 1;
     case 'boomerang':
     default:
       return 2;
   }
+}
+
+// Each slice is cut with fl_splice and placed with fl_layer_apply. The form
+// without fl_layer_apply rendered at the wrong length on Cloudinary.
+function spliceSlice(layerRef: string, range: string, effects: string): string {
+  return `fl_splice,l_video:${layerRef}/${range}/${effects}/fl_layer_apply`;
 }
 
 function buildCinematicEffect(publicId: string, duration: number): string {
@@ -68,14 +76,14 @@ function buildCinematicEffect(publicId: string, duration: number): string {
   const s3 = Number((normalEnd + slowSource - easeZone).toFixed(2));
   const s4 = Number((normalEnd + slowSource).toFixed(2));
 
-  const base = `so_0,eo_${s1}`;
-  const easeIn = `l_video:${layerRef},so_${s1},eo_${s2}/e_accelerate:-20/fl_splice`;
-  const slow = `l_video:${layerRef},so_${s2},eo_${s3}/e_accelerate:-50/fl_splice`;
-  const easeOut = `l_video:${layerRef},so_${s3},eo_${s4}/e_accelerate:-20/fl_splice`;
-  const reverseSlow = `l_video:${layerRef},so_${s1},eo_${s4}/e_reverse/e_accelerate:-50/fl_splice`;
-  const reverseNormal = `l_video:${layerRef},so_0,eo_${s1}/e_reverse/fl_splice`;
-
-  return `${base}/${easeIn}/${slow}/${easeOut}/${reverseSlow}/${reverseNormal}`;
+  return [
+    `so_0,eo_${s1}`,
+    spliceSlice(layerRef, `so_${s1},eo_${s2}`, 'e_accelerate:-20'),
+    spliceSlice(layerRef, `so_${s2},eo_${s3}`, 'e_accelerate:-50'),
+    spliceSlice(layerRef, `so_${s3},eo_${s4}`, 'e_accelerate:-20'),
+    spliceSlice(layerRef, `so_${s1},eo_${s4}`, 'e_reverse/e_accelerate:-50'),
+    spliceSlice(layerRef, `so_0,eo_${s1}`, 'e_reverse'),
+  ].join('/');
 }
 
 function buildHypeEffect(publicId: string, duration: number): string {
@@ -88,12 +96,12 @@ function buildHypeEffect(publicId: string, duration: number): string {
   const s1 = Number((mid - spike).toFixed(2));
   const s2 = Number((mid + spike).toFixed(2));
 
-  const base = `so_0,eo_${s1}`;
-  const speedUp = `l_video:${layerRef},so_${s1},eo_${s2}/e_accelerate:80/fl_splice`;
-  const reverseFast = `l_video:${layerRef},so_${s1},eo_${s2}/e_reverse/e_accelerate:80/fl_splice`;
-  const reverseNormal = `l_video:${layerRef},so_0,eo_${s1}/e_reverse/fl_splice`;
-
-  return `${base}/${speedUp}/${reverseFast}/${reverseNormal}`;
+  return [
+    `so_0,eo_${s1}`,
+    spliceSlice(layerRef, `so_${s1},eo_${s2}`, 'e_accelerate:80'),
+    spliceSlice(layerRef, `so_${s1},eo_${s2}`, 'e_reverse/e_accelerate:80'),
+    spliceSlice(layerRef, `so_0,eo_${s1}`, 'e_reverse'),
+  ].join('/');
 }
 
 function buildVideoTransformation(
@@ -353,12 +361,12 @@ Deno.serve(async (req: Request) => {
         `${publicId}_fx`,
       );
     } catch (effectErr) {
-      // A guest is waiting for this video: if Cloudinary can't render the soft
-      // turnaround, deliver the plain boomerang instead of an error.
-      if (resolvedEffect !== 'boomerang' || videoTransformation === PLAIN_BOOMERANG) {
+      // A guest is waiting for this video: if Cloudinary can't render the
+      // chosen effect, deliver the plain boomerang instead of an error.
+      if (videoTransformation === PLAIN_BOOMERANG) {
         throw effectErr;
       }
-      console.warn('Soft boomerang failed, using the plain one:', effectErr);
+      console.warn(`${resolvedEffect} failed, using the plain boomerang:`, effectErr);
       derivedUpload = await uploadRemoteVideoToCloudinary(
         buildEffectUrl(PLAIN_BOOMERANG),
         folder,
