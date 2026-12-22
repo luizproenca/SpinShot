@@ -17,26 +17,38 @@ import { Video } from '../../services/types';
 import { getDisplayVideoUrl } from '../../services/videoService';
 import { Colors, Spacing, FontSize, FontWeight, Radius } from '../../constants/theme';
 import { PRESET_CONFIGS, isVideoPreset, DEFAULT_PRESET } from '../../services/videoEffectsService';
-import { FREE_VIDEO_RETENTION_DAYS } from '../../constants/config';
+import {
+  FREE_VIDEO_RETENTION_DAYS,
+  PAID_VIDEO_RETENTION_DAYS,
+  PAID_VIDEO_EXPIRY_STARTS_AT,
+  PAID_EXPIRY_WARNING_DAYS,
+} from '../../constants/config';
 import * as Haptics from 'expo-haptics';
 
 const THUMB_BLURHASH = 'LGFFaXYk^6#M@-5c,1J5@[or[Q6.';
 
-// ─── Retention (free videos are removed from the cloud after N days) ───────
-// Mirrors the server rule in expire-free-videos: kept if the owner has an
-// active subscription or the event was unlocked by a purchased pass.
-// Returns whole days left (0 = today), or null when the video isn't expiring.
+// ─── Retention (videos are removed from the cloud after N days) ────────────
+// Mirrors the server rule in expire-free-videos. Free: FREE_VIDEO_RETENTION_DAYS
+// from recording. Paid (active subscription, or event unlocked by a purchased
+// pass): PAID_VIDEO_RETENTION_DAYS, and never before PAID_VIDEO_EXPIRY_STARTS_AT;
+// paid users are only warned in the last PAID_EXPIRY_WARNING_DAYS.
+// Returns whole days left (0 = today), or null when there is nothing to show.
 const DAY_MS = 24 * 60 * 60 * 1000;
 function getDaysLeft(
   video: Video,
   events: { id: string; unlockSource?: string }[],
   isPro: boolean,
 ): number | null {
-  if (video.expiredAt || isPro) return null;
+  if (video.expiredAt) return null;
   const ev = events.find(e => e.id === video.eventId);
-  if (ev?.unlockSource === 'purchase') return null;
-  const expiresAt = new Date(video.createdAt).getTime() + FREE_VIDEO_RETENTION_DAYS * DAY_MS;
-  return Math.max(0, Math.floor((expiresAt - Date.now()) / DAY_MS));
+  const isPaid = isPro || ev?.unlockSource === 'purchase';
+  const created = new Date(video.createdAt).getTime();
+  const expiresAt = isPaid
+    ? Math.max(created + PAID_VIDEO_RETENTION_DAYS * DAY_MS, new Date(PAID_VIDEO_EXPIRY_STARTS_AT).getTime())
+    : created + FREE_VIDEO_RETENTION_DAYS * DAY_MS;
+  const left = Math.max(0, Math.floor((expiresAt - Date.now()) / DAY_MS));
+  if (isPaid && left > PAID_EXPIRY_WARNING_DAYS) return null;
+  return left;
 }
 
 function ExpiryChip({ video, daysLeft }: { video: Video; daysLeft: number | null }) {

@@ -8,6 +8,9 @@
  * Body (all optional):
  *   dry_run        boolean  default TRUE — report only, delete nothing
  *   retention_days number   default FREE_RETENTION_DAYS env or 30
+ *   paid_retention_days number default PAID_RETENTION_DAYS env or 90. Paid
+ *                           videos are never removed before
+ *                           PAID_EXPIRY_STARTS_AT (default 2027-02-01)
  *   storage_dry_run boolean defaults to dry_run — set false to clean the temp
  *                           uploads in Supabase Storage live while the video
  *                           expiry stays in dry run (that is how the cron runs)
@@ -18,11 +21,13 @@
  *
  * Steps per run:
  *   1. Drain cloudinary_deletion_queue (rows enqueued by the DELETE
- *      trigger on public.videos: manual deletes, account deletion).
- *   2. Expire free videos older than retention_days: delete the asset
- *      from Cloudinary, null the URLs, set expired_at. A video is KEPT
- *      if its owner has an active subscription, its event was unlocked by
- *      a purchased event pass, or an anti-refund hold is in flight.
+ *      trigger on public.videos: manual deletes, account deletion). The
+ *      user already deleted these, so it follows storage_dry_run (the
+ *      "safe cleanup" flag), not the video-expiry dry_run.
+ *   2. Expire videos: delete the asset from Cloudinary, null the URLs, set
+ *      expired_at. Free owners: older than retention_days. "Paid" (active
+ *      subscription, or event unlocked by a purchased pass): older than
+ *      paid_retention_days, and only once PAID_EXPIRY_STARTS_AT has passed.
  *   3. (orphans=true) delete raw originals older than 1h.
  *   4. Always: delete temp uploads left in Supabase Storage. The app
  *      uploads the raw recording to bucket spinshot-videos only so
@@ -46,6 +51,13 @@ const API_SECRET = Deno.env.get('CLOUDINARY_API_SECRET') ?? '';
 
 const DEFAULT_RETENTION_DAYS = Number(Deno.env.get('FREE_RETENTION_DAYS') ?? '30');
 const EXPIRE_BATCH = 200;
+const EXPIRE_PAGE = 200;
+const EXPIRE_MAX_PAGES = 10;
+// Paying users keep their videos longer, but not forever: Cloudinary cost
+// grows with every event they run. No paid video is removed before
+// PAID_EXPIRY_STARTS_AT, which leaves time to ship the app notice first.
+const DEFAULT_PAID_RETENTION_DAYS = Number(Deno.env.get('PAID_RETENTION_DAYS') ?? '90');
+const PAID_EXPIRY_STARTS_AT_MS = new Date(Deno.env.get('PAID_EXPIRY_STARTS_AT') ?? '2027-02-01T00:00:00Z').getTime();
 const QUEUE_BATCH = 200;
 const ORPHAN_PAGES = 10; // × 500 resources per page per run
 const ORPHAN_MIN_AGE_MS = 60 * 60 * 1000;
@@ -118,6 +130,7 @@ serve(async (req: Request) => {
 
   const dryRun = body.dry_run !== false; // anything but an explicit false is a dry run
   const retentionDays = Number(body.retention_days) > 0 ? Number(body.retention_days) : DEFAULT_RETENTION_DAYS;
+  const paidRetentionDays = Number(body.paid_retention_days) > 0 ? Number(body.paid_retention_days) : DEFAULT_PAID_RETENTION_DAYS;
   const sweepOrphans = body.orphans === true;
   const storageDryRun = typeof body.storage_dry_run === 'boolean' ? body.storage_dry_run : dryRun;
 
@@ -126,7 +139,12 @@ serve(async (req: Request) => {
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
   );
 
-  const report: Record<string, unknown> = { dry_run: dryRun, retention_days: retentionDays };
+  const report: Record<string, unknown> = {
+    dry_run: dryRun,
+    retention_days: retentionDays,
+    paid_retention_days: paidRetentionDays,
+    paid_expiry_active: Date.now() >= PAID_EXPIRY_STARTS_AT_MS,
+  };
 
   // ── 1. Drain deletion queue ──────────────────────────────────────────
   {
@@ -143,10 +161,10 @@ serve(async (req: Request) => {
     for (const item of queued ?? []) {
       if (!FX_ID.test(item.public_id)) {
         // Should be impossible (trigger filters), but never trust the queue blindly.
-        if (!dryRun) await supabase.from('cloudinary_deletion_queue').delete().eq('id', item.id);
+        if (!storageDryRun) await supabase.from('cloudinary_deletion_queue').delete().eq('id', item.id);
         continue;
       }
-      if (dryRun) { deleted++; continue; }
+      if (storageDryRun) { deleted++; continue; }
       try {
         await destroyAsset(item.public_id);
         await supabase.from('cloudinary_deletion_queue').delete().eq('id', item.id);
@@ -161,24 +179,35 @@ serve(async (req: Request) => {
     report.queue = { pending_seen: queued?.length ?? 0, deleted, failed };
   }
 
-  // ── 2. Expire free videos ────────────────────────────────────────────
+  // ── 2. Expire videos: free after retention_days, paid after paid_retention_days ──
   {
-    const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
-    const { data: candidates, error } = await supabase
-      .from('videos')
-      .select('id, user_id, event_id, video_url, created_at')
-      .is('expired_at', null)
-      .is('hold_reason', null)
-      .not('video_url', 'is', null)
-      .lt('created_at', cutoff)
-      .order('created_at')
-      .limit(EXPIRE_BATCH);
+    const DAY = 24 * 60 * 60 * 1000;
+    const freeCutoff = new Date(Date.now() - retentionDays * DAY).toISOString();
+    const paidActive = Date.now() >= PAID_EXPIRY_STARTS_AT_MS;
 
-    if (error) {
-      console.error('[expire-free-videos] candidates fetch:', error.message);
-      report.expire = { error: error.message };
-    } else {
-      const rows = candidates ?? [];
+    let scanned = 0, keptPaid = 0, expiredFree = 0, expiredPaid = 0, failed = 0, skippedBadId = 0;
+    let lastCreatedAt: string | null = null;
+    let exhausted = false;
+    let fetchError: string | null = null;
+
+    for (let page = 0; page < EXPIRE_MAX_PAGES && expiredFree + expiredPaid + failed < EXPIRE_BATCH; page++) {
+      // Keyset pagination: deleting rows mid-run would shift offsets.
+      let q = supabase
+        .from('videos')
+        .select('id, user_id, event_id, video_url, created_at')
+        .is('expired_at', null)
+        .not('video_url', 'is', null)
+        .lt('created_at', freeCutoff)
+        .order('created_at')
+        .limit(EXPIRE_PAGE);
+      if (lastCreatedAt) q = q.gt('created_at', lastCreatedAt);
+      const { data: rows, error } = await q;
+      if (error) { fetchError = error.message; console.error('[expire-free-videos] candidates fetch:', error.message); break; }
+      if (!rows || rows.length === 0) { exhausted = true; break; }
+      lastCreatedAt = rows[rows.length - 1].created_at;
+      if (rows.length < EXPIRE_PAGE) exhausted = true;
+      scanned += rows.length;
+
       const userIds = [...new Set(rows.map((r) => r.user_id))];
       const eventIds = [...new Set(rows.map((r) => r.event_id).filter(Boolean))];
 
@@ -202,14 +231,19 @@ serve(async (req: Request) => {
         (events ?? []).filter((e: any) => e.unlock_source === 'purchase').map((e: any) => e.id),
       );
 
-      let kept = 0, expired = 0, failed = 0, skippedBadId = 0;
       for (const v of rows) {
-        if (paidUsers.has(v.user_id) || (v.event_id && purchasedEvents.has(v.event_id))) { kept++; continue; }
+        if (expiredFree + expiredPaid + failed >= EXPIRE_BATCH) break;
+
+        const isPaid = paidUsers.has(v.user_id) || (!!v.event_id && purchasedEvents.has(v.event_id));
+        if (isPaid) {
+          const oldEnough = Date.now() - new Date(v.created_at).getTime() >= paidRetentionDays * DAY;
+          if (!paidActive || !oldEnough) { keptPaid++; continue; }
+        }
 
         const pid = /\/f_mp4\/([^?]+)\.mp4/.exec(v.video_url ?? '')?.[1];
         if (!pid || !FX_ID.test(pid)) { skippedBadId++; continue; }
 
-        if (dryRun) { expired++; continue; }
+        if (dryRun) { if (isPaid) expiredPaid++; else expiredFree++; continue; }
         try {
           await destroyAsset(pid);
           const { error: upErr } = await supabase.from('videos').update({
@@ -220,21 +254,24 @@ serve(async (req: Request) => {
             expired_at: new Date().toISOString(),
           }).eq('id', v.id);
           if (upErr) throw new Error(upErr.message);
-          expired++;
+          if (isPaid) expiredPaid++; else expiredFree++;
         } catch (e: any) {
           failed++;
           console.error('[expire-free-videos] expire failed', v.id, e?.message ?? e);
         }
       }
-      report.expire = {
-        candidates: rows.length,
-        would_expire_or_expired: expired,
-        kept_paid: kept,
-        skipped_unparseable_url: skippedBadId,
-        failed,
-        more_pending: rows.length === EXPIRE_BATCH,
-      };
     }
+
+    report.expire = {
+      scanned,
+      would_expire_or_expired_free: expiredFree,
+      would_expire_or_expired_paid: expiredPaid,
+      kept_paid: keptPaid,
+      skipped_unparseable_url: skippedBadId,
+      failed,
+      more_pending: !exhausted,
+      ...(fetchError ? { error: fetchError } : {}),
+    };
   }
 
   // ── 3. Orphan raw originals (never deleted by older process-video) ───

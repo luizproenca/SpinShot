@@ -5,6 +5,14 @@ export const APP_NAME = 'SpinShot 360';
 // (default) in supabase/functions/expire-free-videos/index.ts.
 export const FREE_VIDEO_RETENTION_DAYS = 30;
 
+// Paying users (active subscription or purchased event pass) keep videos
+// longer, but not forever. Mirrors PAID_RETENTION_DAYS / PAID_EXPIRY_STARTS_AT
+// in the same edge function: no paid video is removed before the start date.
+export const PAID_VIDEO_RETENTION_DAYS = 90;
+export const PAID_VIDEO_EXPIRY_STARTS_AT = '2027-02-01T00:00:00Z';
+// Paid users only see the expiry chip in the last N days, to avoid noise.
+export const PAID_EXPIRY_WARNING_DAYS = 14;
+
 export const RECORDING_DURATIONS = [
   { label: '10s', value: 10 },
   { label: '15s', value: 15 },
