@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable,
-  TextInput, Platform, ActivityIndicator, Modal,
+  TextInput, Platform, ActivityIndicator, Modal, Switch,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -17,6 +17,7 @@ import { LANGUAGES } from '../../constants/config';
 import { formatExpiryDate, getTrialRemainingDays } from '../../services/subscriptionService';
 import * as Application from 'expo-application';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getPostEventRemindersEnabled, setPostEventRemindersEnabled } from '../../services/pushNotificationService';
 
 const FEEDBACK_KEY = '@spinshot:recording_flash_feedback';
 
@@ -62,6 +63,10 @@ export default function SettingsScreen() {
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [flashFeedbackEnabled, setFlashFeedbackEnabled] = useState(true);
+  const [postEventOn, setPostEventOn] = useState(true);
+  useEffect(() => {
+    if (user?.id) getPostEventRemindersEnabled(user.id).then(setPostEventOn);
+  }, [user?.id]);
 
   useEffect(() => {
     (async () => {
@@ -505,6 +510,20 @@ export default function SettingsScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>{t.settings.account}</Text>
           <View style={styles.menuBox}>
+            <View style={styles.menuRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.menuText}>{t.settings.postEventReminder}</Text>
+                <Text style={{ color: Colors.TextMuted, fontSize: 10 }}>{t.settings.postEventReminderSub}</Text>
+              </View>
+              <Switch
+                value={postEventOn}
+                onValueChange={(v) => {
+                  setPostEventOn(v);
+                  if (user?.id) void setPostEventRemindersEnabled(user.id, v);
+                }}
+                trackColor={{ true: Colors.Primary }}
+              />
+            </View>
             <Pressable
               style={({ pressed }) => [styles.menuRow, { opacity: pressed ? 0.75 : 1 }]}
               onPress={handleAnalytics}

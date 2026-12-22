@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { getSupabaseClient } from '@/template';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -51,6 +52,11 @@ export async function registerForPushNotifications(userId: string): Promise<void
     const tokenResponse = await Notifications.getExpoPushTokenAsync({ projectId });
     const token = tokenResponse.data;
 
+    // Same key LanguageContext uses, so the server sends the reminder in the
+    // language the host chose in the app.
+    const language = (await AsyncStorage.getItem('@spinshot:language')) ?? 'pt';
+    const reminders = await getPostEventRemindersEnabled(userId);
+
     const { error } = await supabase
       .from('push_tokens')
       .upsert(
@@ -58,6 +64,8 @@ export async function registerForPushNotifications(userId: string): Promise<void
           user_id: userId,
           token,
           platform: Platform.OS,
+          language,
+          post_event_reminders: reminders,
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'token' },
@@ -71,6 +79,26 @@ export async function registerForPushNotifications(userId: string): Promise<void
   } catch (err) {
     console.warn('[push] registration failed:', err);
   }
+}
+
+/** Whether this user wants the post-event reminder. Defaults to on. */
+export async function getPostEventRemindersEnabled(userId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('push_tokens')
+    .select('post_event_reminders')
+    .eq('user_id', userId)
+    .limit(1);
+  if (error || !data || data.length === 0) return true;
+  return data[0].post_event_reminders !== false;
+}
+
+/** Turns the post-event reminder on or off for all of this user's devices. */
+export async function setPostEventRemindersEnabled(userId: string, enabled: boolean): Promise<void> {
+  const { error } = await supabase
+    .from('push_tokens')
+    .update({ post_event_reminders: enabled })
+    .eq('user_id', userId);
+  if (error) console.warn('[push] failed to update reminder preference:', error.message);
 }
 
 /** Removes this device's push token on logout, e.g. to stop notifications meant for the previous account. */

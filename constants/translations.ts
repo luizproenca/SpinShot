@@ -255,6 +255,8 @@ const translations = {
       cancelMsg: 'Você perderá os benefícios ao final do período atual.',
 
       language: 'Idioma',
+      postEventReminder: 'Lembrete pós-evento',
+      postEventReminderSub: 'Aviso 2 dias depois do evento, com seus vídeos prontos',
 
       account: 'Conta',
       analytics: 'Analytics',
@@ -771,6 +773,8 @@ const translations = {
       cancelMsg: 'You will lose benefits at the end of the current period.',
 
       language: 'Language',
+      postEventReminder: 'Post-event reminder',
+      postEventReminderSub: 'A reminder 2 days after your event, when your videos are ready',
 
       account: 'Account',
       analytics: 'Analytics',
@@ -1258,6 +1262,8 @@ const translations = {
       cancelMsg: 'Perderás los beneficios al final del período actual.',
 
       language: 'Idioma',
+      postEventReminder: 'Recordatorio posterior al evento',
+      postEventReminderSub: 'Un aviso 2 días después del evento, cuando tus videos estén listos',
 
       account: 'Cuenta',
       analytics: 'Analytics',
