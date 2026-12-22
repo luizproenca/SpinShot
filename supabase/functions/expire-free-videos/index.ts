@@ -18,7 +18,9 @@
  *
  * Steps per run:
  *   1. Drain cloudinary_deletion_queue (rows enqueued by the DELETE
- *      trigger on public.videos: manual deletes, account deletion).
+ *      trigger on public.videos: manual deletes, account deletion). The
+ *      user already deleted these, so it follows storage_dry_run (the
+ *      "safe cleanup" flag), not the video-expiry dry_run.
  *   2. Expire free videos older than retention_days: delete the asset
  *      from Cloudinary, null the URLs, set expired_at. A video is KEPT
  *      if its owner has an active subscription, its event was unlocked by
@@ -143,10 +145,10 @@ serve(async (req: Request) => {
     for (const item of queued ?? []) {
       if (!FX_ID.test(item.public_id)) {
         // Should be impossible (trigger filters), but never trust the queue blindly.
-        if (!dryRun) await supabase.from('cloudinary_deletion_queue').delete().eq('id', item.id);
+        if (!storageDryRun) await supabase.from('cloudinary_deletion_queue').delete().eq('id', item.id);
         continue;
       }
-      if (dryRun) { deleted++; continue; }
+      if (storageDryRun) { deleted++; continue; }
       try {
         await destroyAsset(item.public_id);
         await supabase.from('cloudinary_deletion_queue').delete().eq('id', item.id);
