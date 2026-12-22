@@ -76,6 +76,8 @@
 
       var v = document.getElementById('v'), dl = document.getElementById('dl'),
           err = document.getElementById('err'), snd = document.getElementById('sound');
+      var played = false;
+      v.addEventListener('play', function () { if (!played) { played = true; track('play'); } });
       dl.textContent = t.dl; snd.textContent = t.sound; err.textContent = t.err;
       document.getElementById('h').textContent = t.h;
       document.getElementById('p').textContent = t.p;
