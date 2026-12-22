@@ -100,6 +100,18 @@ module.exports = {
         },
       ],
       './plugins/withRemovePermissions',
+      // Google Play requires optimized release code (R8 + resource shrinking).
+      [
+        'expo-build-properties',
+        {
+          android: {
+            enableMinifyInReleaseBuilds: true,
+            enableShrinkResourcesInReleaseBuilds: true,
+            // WebRTC is called from native code, so R8 must not rename it.
+            extraProguardRules: '-keep class org.webrtc.** { *; }\n-keep class com.oney.WebRTCModule.** { *; }',
+          },
+        },
+      ],
     ],
     experiments: {
       typedRoutes: true,
