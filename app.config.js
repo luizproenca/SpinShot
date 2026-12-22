@@ -107,11 +107,18 @@ module.exports = {
           android: {
             enableMinifyInReleaseBuilds: true,
             enableShrinkResourcesInReleaseBuilds: true,
-            // WebRTC is called from native code, so R8 must not rename it.
-            extraProguardRules: '-keep class org.webrtc.** { *; }\n-keep class com.oney.WebRTCModule.** { *; }',
+            extraProguardRules: [
+              // WebRTC is called from native code, so R8 must not rename it.
+              '-keep class org.webrtc.** { *; }',
+              '-keep class com.oney.WebRTCModule.** { *; }',
+              // Loaded by the name written in AndroidManifest (background
+              // notifications), which R8 cannot see.
+              '-keep class expo.modules.adapters.react.apploader.RNHeadlessAppLoader { *; }',
+            ].join('\n'),
           },
         },
       ],
+      './plugins/withR8Optimization',
     ],
     experiments: {
       typedRoutes: true,
