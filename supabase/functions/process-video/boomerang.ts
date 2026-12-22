@@ -27,7 +27,7 @@ const RAMP_STEPS: { share: number; rates: number[] }[] = [
 // Measured on Cloudinary: joining the slices pads the forward pass by this much.
 const JOIN_PADDING_FRAMES = 7;
 
-const MAX_RAMP_SECONDS = 0.8;
+const MAX_RAMP_SECONDS = 1.2;
 const MAX_RAMP_SHARE = 0.35;
 
 export const PLAIN_BOOMERANG = 'e_boomerang';
