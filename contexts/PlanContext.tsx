@@ -1,5 +1,5 @@
 import React, { createContext, useState, useEffect, useCallback, useRef, useContext } from 'react';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getSupabaseClient } from '@/template';
 import { FunctionsHttpError } from '@supabase/supabase-js';
@@ -78,7 +78,10 @@ export interface PlanContextType {
     platform: 'ios' | 'android' | 'web'
   ) => Promise<{ success: boolean; error?: string }>;
   restorePurchases: () => Promise<{ success: boolean; restored: boolean }>;
-  cancelSubscription: () => Promise<void>;
+  // Opens the store page where the user cancels. Only the store can stop
+  // billing, so the app never marks a subscription as cancelled itself.
+  // Resolves to false when the page could not be opened.
+  openStoreSubscriptions: () => Promise<boolean>;
   refreshSubscription: () => Promise<void>;
 }
 
@@ -159,6 +162,10 @@ const RC_PRODUCT_MAP: Record<IAPProductId, { identifiers: string[]; productIdent
     productIdentifier: 'com.ironman.spinshot.app.pro.annual',
   },
 };
+
+const STORE_SUBSCRIPTIONS_URL = Platform.OS === 'android'
+  ? 'https://play.google.com/store/account/subscriptions?package=com.ironman.spinshot.app'
+  : 'https://apps.apple.com/account/subscriptions';
 
 const EVENT_PASS_PRODUCT: { identifiers: string[]; productIdentifier: string } = {
   identifiers: ['spinshot_event_pass'],
@@ -615,18 +622,22 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   }, [applySubscriptionData, persistSubscription, refreshSubscription, subscription.isPro]);
 
   // ── Cancel ────────────────────────────────────────────────────────────
-  const cancelSubscription = useCallback(async () => {
-    try {
-      const supabase = getSupabaseClient();
-      await supabase.functions.invoke('validate-purchase', {
-        body: { action: 'cancel' },
-      });
+  // The status in our database follows from the store, through the
+  // RevenueCat webhook (CANCELLATION / EXPIRATION).
+  const openStoreSubscriptions = useCallback(async (): Promise<boolean> => {
+    // managementURL points to the store that bills this user, which may not
+    // be the store of the device in hand.
+    const customerInfo = await RC.getCustomerInfo();
+    const url = customerInfo?.raw?.managementURL ?? STORE_SUBSCRIPTIONS_URL;
 
-      await refreshSubscription();
+    try {
+      await Linking.openURL(url);
+      return true;
     } catch (e) {
-      console.warn('[PlanContext] cancelSubscription error:', e);
+      console.warn('[PlanContext] openStoreSubscriptions error:', e);
+      return false;
     }
-  }, [refreshSubscription]);
+  }, []);
 
   // ── Onboarding ────────────────────────────────────────────────────────
   const markOnboardingSeen = useCallback(async () => {
@@ -684,7 +695,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
         purchaseEventPass,
         restoreEventPass,
         restorePurchases,
-        cancelSubscription,
+        openStoreSubscriptions,
         refreshSubscription,
       }}
     >
