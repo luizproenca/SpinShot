@@ -120,7 +120,7 @@ export default function SubscriptionScreen() {
     showPaywall,
     purchasePlan,
     restorePurchases,
-    cancelSubscription,
+    openStoreSubscriptions,
     refreshSubscription,
   } = usePlan();
 
@@ -201,14 +201,13 @@ export default function SubscriptionScreen() {
       { text: (t.common as any).cancel, style: 'cancel' },
       {
         text: ts.cancelAction,
-        style: 'destructive',
         onPress: async () => {
-          await cancelSubscription();
-          showAlert((t.common as any).success, ts.cancelDone);
+          const opened = await openStoreSubscriptions();
+          if (!opened) showAlert((t.common as any).error, ts.cancelOpenError);
         },
       },
     ]);
-  }, [cancelSubscription, showAlert, t, ts]);
+  }, [openStoreSubscriptions, showAlert, t, ts]);
 
   const openUrl = useCallback(async (url: string) => {
     try {

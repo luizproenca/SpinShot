@@ -45,7 +45,7 @@ const FREE_BENEFITS = [
 
 export default function SettingsScreen() {
   const { user, logout, deleteAccount } = useAuth();
-  const { subscription, isPro, isTrial, showPaywall, subscriptionLoading, restorePurchases, cancelSubscription } = usePlan();
+  const { subscription, isPro, isTrial, showPaywall, subscriptionLoading, restorePurchases, openStoreSubscriptions } = usePlan();
   const { t, language, setLanguage } = useLanguage();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -193,10 +193,10 @@ export default function SettingsScreen() {
     showAlert(t.settings.cancelConfirm, t.settings.cancelMsg, [
       { text: t.common.cancel, style: 'cancel' },
       {
-        text: t.settings.cancelSubscription, style: 'destructive',
+        text: t.settings.cancelOpenStore,
         onPress: async () => {
-          await cancelSubscription();
-          showAlert(t.common.success, 'Assinatura cancelada. Você mantém o acesso até o final do período.');
+          const opened = await openStoreSubscriptions();
+          if (!opened) showAlert(t.common.error, t.settings.cancelOpenError);
         },
       },
     ]);
